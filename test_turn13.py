@@ -134,7 +134,8 @@ class TestTurn13Features(unittest.TestCase):
         self.assertNotIn("FP16", sb.prec_dd.label)
 
         # 3. Settings card spacing is generous (>= 18)
-        settings_inner_col = sb._build_settings_section().content.controls[1]
+        settings_body = sb._build_settings_section().content.controls[1]
+        settings_inner_col = settings_body.content if isinstance(settings_body, ft.Container) else settings_body
         self.assertGreaterEqual(getattr(settings_inner_col, "spacing", 0), 18)
 
         # 4. Master header width matches mixer head (240px)

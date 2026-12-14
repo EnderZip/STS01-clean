@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Callable
 import flet as ft
 
 from sts01.audio.editor import StemTrack
+from sts01.i18n.manager import t
 from sts01.ui.theme import BORDER, CRIMSON, GOLD, MUTED, MUTED_DARK, NAVY, SLATE, STEM_COLORS, WHITE
 from sts01.ui.waveform import WaveformCanvas
 
@@ -53,8 +54,9 @@ class TrackStrip:
         )
 
         # Dynamic label handles
-        self.gain_label = ft.Text(f"{track.gain_db:+.0f}dB", size=9, font_family="monospace", color=MUTED, width=34, text_align=ft.TextAlign.RIGHT, tooltip="Double-click to reset (0dB)")
-        self.pan_label = ft.Text("C", size=9, font_family="monospace", color=MUTED, width=34, text_align=ft.TextAlign.RIGHT, tooltip="Double-click to reset (Center)")
+        lang = self.app.settings.language
+        self.gain_label = ft.Text(f"{track.gain_db:+.0f}dB", size=9, font_family="monospace", color=MUTED, width=34, text_align=ft.TextAlign.RIGHT, tooltip=t("tooltip_reset_gain_0db", lang=lang))
+        self.pan_label = ft.Text("C", size=9, font_family="monospace", color=MUTED, width=34, text_align=ft.TextAlign.RIGHT, tooltip=t("tooltip_reset_pan", lang=lang))
         self.gain_slider: ft.Slider | None = None
         self.pan_slider: ft.Slider | None = None
         self.solo_btn: ft.Button | None = None
@@ -76,49 +78,53 @@ class TrackStrip:
             self.waveform.set_region_edits(track.region_edits)
 
     def _build_mixer_head(self) -> ft.Container:
+        lang = self.app.settings.language
         include_chk = ft.Checkbox(
             value=self.track.include_in_mix,
-            tooltip="Include in master mix",
+            tooltip=t("tooltip_include_in_mix", lang=lang),
             visible=not self.is_source,
             scale=0.75,
             visual_density=ft.VisualDensity.COMPACT,
             on_change=self._on_include_change,
         )
 
-        display_name = "SOURCE MIX" if self.is_source else self.stem_name.upper()
+        strip_key = "strip_name_source" if self.is_source else f"strip_name_{self.stem_name}"
+        display_name = t(strip_key, lang=lang)
+        if display_name == strip_key:
+            display_name = self.stem_name.upper()
         name_text = ft.Text(display_name, size=9, weight=ft.FontWeight.W_900, color=self.stem_color, no_wrap=True)
 
         btn_style = ft.ButtonStyle(padding=0, visual_density=ft.VisualDensity.COMPACT)
         self.solo_text = ft.Text("S", size=9, weight=ft.FontWeight.BOLD, color=NAVY if self.track.solo else WHITE)
         self.solo_btn = ft.Button(
             content=self.solo_text,
-            bgcolor=GOLD if self.track.solo else BORDER, width=20, height=18, style=btn_style, tooltip="Solo track", on_click=self._handle_solo,
+            bgcolor=GOLD if self.track.solo else BORDER, width=20, height=18, style=btn_style, tooltip=t("tooltip_solo_track", lang=lang), on_click=self._handle_solo,
         )
         self.mute_text = ft.Text("M", size=9, weight=ft.FontWeight.BOLD, color=WHITE)
         self.mute_btn = ft.Button(
             content=self.mute_text,
-            bgcolor=CRIMSON if self.track.mute else BORDER, width=20, height=18, style=btn_style, tooltip="Mute track", on_click=self._handle_mute,
+            bgcolor=CRIMSON if self.track.mute else BORDER, width=20, height=18, style=btn_style, tooltip=t("tooltip_mute_track", lang=lang), on_click=self._handle_mute,
         )
 
         reorder_btn_style = ft.ButtonStyle(padding=0, visual_density=ft.VisualDensity.COMPACT)
         self.up_btn = ft.IconButton(
             icon=ft.Icons.KEYBOARD_ARROW_UP_ROUNDED, icon_size=16, icon_color=GOLD,
-            tooltip="Move track up", width=22, height=22, style=reorder_btn_style,
+            tooltip=t("tooltip_move_up", lang=lang), width=22, height=22, style=reorder_btn_style,
             on_click=lambda _: self.on_move_track(self.stem_name, -1) if self.on_move_track else None,
         )
         self.down_btn = ft.IconButton(
             icon=ft.Icons.KEYBOARD_ARROW_DOWN_ROUNDED, icon_size=16, icon_color=GOLD,
-            tooltip="Move track down", width=22, height=22, style=reorder_btn_style,
+            tooltip=t("tooltip_move_down", lang=lang), width=22, height=22, style=reorder_btn_style,
             on_click=lambda _: self.on_move_track(self.stem_name, 1) if self.on_move_track else None,
         )
 
         drag_feedback = ft.Container(
             bgcolor=SLATE, border=ft.Border.all(1, GOLD), border_radius=4, padding=ft.Padding.symmetric(horizontal=8, vertical=4),
-            content=ft.Row(spacing=6, controls=[ft.Icon(ft.Icons.DRAG_INDICATOR, size=16, color=GOLD), ft.Text(f"Move: {display_name}", size=11, weight=ft.FontWeight.BOLD, color=WHITE)]),
+            content=ft.Row(spacing=6, controls=[ft.Icon(ft.Icons.DRAG_INDICATOR, size=16, color=GOLD), ft.Text(t("drag_move_prefix", lang=lang, name=display_name), size=11, weight=ft.FontWeight.BOLD, color=WHITE)]),
         )
         self.drag_grip = ft.Draggable(
             group="tracks", data=self.stem_name,
-            content=ft.Container(content=ft.Icon(ft.Icons.DRAG_INDICATOR, size=15, color=MUTED), tooltip="Drag to reorder track", padding=ft.Padding.symmetric(horizontal=1)),
+            content=ft.Container(content=ft.Icon(ft.Icons.DRAG_INDICATOR, size=15, color=MUTED), tooltip=t("tooltip_drag_reorder", lang=lang), padding=ft.Padding.symmetric(horizontal=1)),
             content_feedback=drag_feedback,
         )
         self.reorder_handle = ft.ReorderableDragHandle(content=self.drag_grip, mouse_cursor=ft.MouseCursor.GRAB)

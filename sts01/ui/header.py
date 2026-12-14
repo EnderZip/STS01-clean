@@ -6,6 +6,7 @@ from typing import Callable
 
 import flet as ft
 
+from sts01.i18n.manager import t
 from sts01.ui.theme import (
     BORDER,
     GOLD,
@@ -25,8 +26,8 @@ def create_header(
 ) -> ft.Container:
     """Construct desktop top mission bar with branding, mode badge, and language switcher."""
 
-    logo = create_logo_badge()
-    sub_text = "SEPARATING THE STEMS"
+    logo = create_logo_badge(lang=current_lang)
+    sub_text = t("header_subtitle", lang=current_lang)
     title_block = ft.Column(
         spacing=0,
         controls=[
@@ -41,7 +42,7 @@ def create_header(
         ],
     )
 
-    mode_text = "SERVER MODE" if is_web else "NATIVE MODE"
+    mode_text = t("mode_server", lang=current_lang) if is_web else t("mode_native", lang=current_lang)
     mode_color = GOLD if is_web else ROSE
     mode_badge = ft.Container(
         bgcolor=ft.Colors.with_opacity(0.12, mode_color),
@@ -60,7 +61,7 @@ def create_header(
                 ft.Text(mode_text, size=9, weight=ft.FontWeight.BOLD, color=mode_color),
             ],
         ),
-        tooltip="Serving Web Clients (Browser Audio Output)" if is_web else "Native Desktop Mode (Hardware DAC Audio)",
+        tooltip=t("mode_server_tooltip", lang=current_lang) if is_web else t("mode_native_tooltip", lang=current_lang),
     )
 
     lang_btn = ft.OutlinedButton(
@@ -73,7 +74,7 @@ def create_header(
         ),
         height=26,
         style=ft.ButtonStyle(padding=ft.Padding.symmetric(horizontal=8)),
-        tooltip="Switch Language (English / Tiếng Việt)",
+        tooltip=t("switch_language_tooltip", lang=current_lang),
         on_click=lambda _: on_lang_toggle(),
     )
 

@@ -18,11 +18,67 @@ if TYPE_CHECKING:
     from sts01.audio.editor import StemTrack
 
 _ACTIVE_PLAYBACK: PlaybackController | None = None
+_EXCLUDED_DEVICE_PREFIXES = ("microsoft sound mapper", "primary sound driver")
 
 
 def get_active_playback() -> PlaybackController | None:
     """Return the most recently created or active PlaybackController."""
     return _ACTIVE_PLAYBACK
+
+
+def list_clean_output_devices() -> list[tuple[int, str]]:
+    """Return filtered, deduplicated output audio devices for a single clean host API."""
+    try:
+        devices = sd.query_devices()
+    except Exception:
+        return []
+
+    try:
+        hostapis = list(sd.query_hostapis())
+    except Exception:
+        hostapis = []
+
+    preferred_hostapi: int | None = None
+    if hostapis:
+        for target_name in ("Windows DirectSound", "MME"):
+            for api_idx, api_info in enumerate(hostapis):
+                if str(api_info.get("name", "")).strip() == target_name:
+                    preferred_hostapi = api_idx
+                    break
+            if preferred_hostapi is not None:
+                break
+        if preferred_hostapi is None:
+            try:
+                def_api = getattr(sd.default, "hostapi", None)
+                if isinstance(def_api, int) and 0 <= def_api < len(hostapis):
+                    preferred_hostapi = def_api
+            except Exception:
+                preferred_hostapi = None
+
+    candidates: list[tuple[int, str]] = []
+    fallback_mappers: list[tuple[int, str]] = []
+    seen_names: set[str] = set()
+
+    for idx, dev in enumerate(devices):
+        if dev.get("max_output_channels", 0) <= 0:
+            continue
+        if preferred_hostapi is not None and dev.get("hostapi") is not None and dev.get("hostapi") != preferred_hostapi:
+            continue
+        raw_name = str(dev.get("name", "")).strip()
+        if not raw_name:
+            continue
+        norm = raw_name.lower()
+        if "@system32\\" in norm or raw_name.endswith("()"):
+            continue
+        if norm in seen_names:
+            continue
+        seen_names.add(norm)
+        if norm.startswith(_EXCLUDED_DEVICE_PREFIXES):
+            fallback_mappers.append((idx, raw_name))
+        else:
+            candidates.append((idx, raw_name))
+
+    return candidates or fallback_mappers
 
 
 class PlaybackController:

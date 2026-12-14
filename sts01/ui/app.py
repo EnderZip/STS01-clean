@@ -13,7 +13,7 @@ from sts01.audio.editor import AudioEditor, RegionEdit, StemTrack
 from sts01.audio.playback import PlaybackController
 from sts01.config.settings import STS01Settings, get_settings, save_settings
 from sts01.core.pipeline import SeparationPipeline, load_and_preprocess_audio
-from sts01.i18n.manager import get_current_language, set_language
+from sts01.i18n.manager import get_current_language, set_language, t
 from sts01.ui.header import create_header
 from sts01.ui.sidebar import Sidebar
 from sts01.ui.theme import CRIMSON, GOLD, NAVY
@@ -35,7 +35,7 @@ class WorkstationApp:
         self.stem_tracks, self.track_strip_components = {}, {}
         self.selected_stems = {"vocals": True, "drums": True, "bass": True, "guitar": True, "piano": True, "other": True, "instrumental": True}
         self.feed_melband_instrumental, self.is_processing, self.is_looping, self._user_seeked_outside_region, self.is_ctrl_down = True, False, True, False, False
-        self.edit_history, self._ticker_started, self.current_worker_proc = [], False, None
+        self.edit_history, self._ticker_started, self.current_worker_proc, self._cancel_requested = [], False, None, False
 
         self.current_audio_path: str = self.settings.last_input_path or (str(Path("MGMT_Electric_Feel.mp3").resolve()) if Path("MGMT_Electric_Feel.mp3").is_file() else "")
         self.sidebar: Sidebar | None = None
@@ -55,7 +55,9 @@ class WorkstationApp:
         self.playback.set_active_tracks(src if self.playback.ab_mode == "source" else (src + stems if stems else src))
 
     def init_ui(self) -> None:
-        self.page.title, self.page.bgcolor, self.page.theme_mode, self.page.padding = "STS-01 - Separating The Stems", NAVY, ft.ThemeMode.DARK, 0
+        lang = self.settings.language
+        set_language(lang)
+        self.page.title, self.page.bgcolor, self.page.theme_mode, self.page.padding = t("page_title", lang=lang), NAVY, ft.ThemeMode.DARK, 0
         self.page.fonts = {"Google Sans": "Google_Sans/static/GoogleSans-Regular.ttf", "Google Sans Bold": "Google_Sans/static/GoogleSans-Bold.ttf", "Google Sans Medium": "Google_Sans/static/GoogleSans-Medium.ttf"}
         self.page.theme = ft.Theme(font_family="Google Sans")
         if getattr(self.page, "window", None) and Path("assets/icon.ico").is_file(): self.page.window.icon = str(Path("assets/icon.ico").resolve())
@@ -66,7 +68,7 @@ class WorkstationApp:
         self.sidebar, self.workstation_view = Sidebar(self), WorkstationView(self)
         for pkr in (self.sidebar.file_picker, self.sidebar.dir_picker):
             if hasattr(self.page, "services") and pkr not in self.page.services: self.page.services.append(pkr)
-        header = create_header(current_lang=get_current_language(), on_lang_toggle=self.toggle_language, is_web=is_web)
+        header = create_header(current_lang=lang, on_lang_toggle=self.toggle_language, is_web=is_web)
         self.page.add(ft.Column(spacing=0, expand=True, controls=[header, ft.Row(spacing=0, expand=True, controls=[self.sidebar, self.workstation_view])]))
         self.page.on_keyboard_event = self._on_keyboard_event
         if not self._ticker_started and hasattr(self.page, "run_task"): self._ticker_started = True; self.page.run_task(self._ui_playhead_loop)
@@ -79,7 +81,7 @@ class WorkstationApp:
         if k == " ": self.toggle_play_pause()
         elif "left" in kl or k == "[": self.skip_seconds(-5.0)
         elif "right" in kl or k == "]": self.skip_seconds(5.0)
-        elif k == "Escape": self.clear_all_regions(); self.notify("Selection cleared.")
+        elif k == "Escape": self.clear_all_regions(); self.notify(t("msg_selection_cleared", lang=self.settings.language))
         elif k == "Home": self.return_to_zero()
         elif kl == "z" and e.ctrl: self.undo_last_edit()
         elif kl == "a" and e.ctrl: self.select_all_timeline()
@@ -87,8 +89,9 @@ class WorkstationApp:
         elif k in ("-", "_"): self.zoom_timeline_anchor(0.8, 0.5)
 
     def toggle_language(self) -> None:
-        new_lang = "vi" if get_current_language() == "en" else "en"
+        new_lang = "vi" if self.settings.language == "en" else "en"
         set_language(new_lang); self.settings.language = new_lang; save_settings(self.settings)
+        self.track_strip_components.clear()
         self.page.clean() if hasattr(self.page, "clean") else self.page.controls.clear()
         self.init_ui()
         try: self.page.update()
@@ -113,7 +116,7 @@ class WorkstationApp:
             self.sync_playback_tracks()
             if self.sidebar:
                 self.sidebar.update_separate_btn_label(None); self.sidebar.export_stems_btn.visible = False
-                self.sidebar._safe_update(self.sidebar.export_stems_btn); self.sidebar.add_log(f"Ready: {cand.name} ({self.audio_duration_sec:.1f}s)")
+                self.sidebar._safe_update(self.sidebar.export_stems_btn); self.sidebar.add_log(t("msg_audio_ready", lang=self.settings.language, name=cand.name, dur=self.audio_duration_sec))
 
     async def _ui_playhead_loop(self) -> None:
         was_playing = False
@@ -135,7 +138,7 @@ class WorkstationApp:
         if tot <= 0: return
         for st in self._all_strips(): st.waveform.active_region = (0.0, tot); st.waveform._redraw_selection()
         if self.sidebar: self.sidebar.update_separate_btn_label((0.0, tot))
-        self.notify(f"Selected full track ({int(tot//60):02d}:{tot%60:04.1f})")
+        self.notify(t("msg_selected_full_track", lang=self.settings.language, mins=int(tot // 60), secs=tot % 60))
 
     def get_selected_region(self) -> tuple[float, float] | None:
         return next((st.waveform.active_region for st in self._all_strips() if st.waveform.active_region and st.waveform.active_region[1] > st.waveform.active_region[0] + 0.05), None)
@@ -162,7 +165,7 @@ class WorkstationApp:
 
     def play_all(self) -> None:
         if not self.playback.active_tracks: self.sync_playback_tracks()
-        if not self.playback.active_tracks: return self.notify("No audio available to play.", is_error=True)
+        if not self.playback.active_tracks: return self.notify(t("msg_no_audio_play", lang=self.settings.language), is_error=True)
         reg = self.get_selected_region()
         if reg:
             s_reg, e_reg = reg
@@ -204,25 +207,27 @@ class WorkstationApp:
     def apply_region_action(self, stem: str, action: str) -> None:
         track, strip = self._get_stem_target(stem)
         if not track or not strip: return
+        lang = self.settings.language
         region = strip.waveform.active_region
-        if not region and action != "revert": return self.notify("Drag on waveform to select a region first.", is_error=True)
+        if not region and action != "revert": return self.notify(t("msg_select_region_first", lang=lang), is_error=True)
         if action == "revert":
             track.clear_region_edits(); strip.waveform.clear_region(); strip.waveform.set_region_edits([])
-            self.edit_history = [h for h in self.edit_history if h[0] != stem]; self.notify(f"Reverted {stem} to raw.")
+            self.edit_history = [h for h in self.edit_history if h[0] != stem]; self.notify(t("msg_reverted_stem", lang=lang, stem=stem))
         else:
             s, en = region  # type: ignore[misc]
             track.add_region_edit(s, en, action=action); strip.waveform.set_region_edits(track.region_edits)
-            self.edit_history.append((stem, track.region_edits[-1])); self.notify(f"{action.title()} {stem} ({s:.2f}s – {en:.2f}s)")
+            self.edit_history.append((stem, track.region_edits[-1])); self.notify(t("msg_region_action", lang=lang, action=action.title(), stem=stem, start=s, end=en))
         self.refresh_track_waveform(stem); self.sync_playback_tracks()
 
     def undo_last_edit(self) -> None:
-        if not self.edit_history: return self.notify("Nothing to undo.")
+        lang = self.settings.language
+        if not self.edit_history: return self.notify(t("msg_nothing_undo", lang=lang))
         stem, edit = self.edit_history.pop()
         track, strip = self._get_stem_target(stem)
         if track and strip:
             if edit in track.region_edits: track.region_edits.remove(edit)
             strip.waveform.set_region_edits(track.region_edits)
-            self.refresh_track_waveform(stem); self.sync_playback_tracks(); self.notify(f"Undid {edit.action} on {stem}")
+            self.refresh_track_waveform(stem); self.sync_playback_tracks(); self.notify(t("msg_undid_edit", lang=lang, action=edit.action, stem=stem))
 
     def refresh_track_waveform(self, stem: str) -> None:
         track, strip = self._get_stem_target(stem)
@@ -230,28 +235,32 @@ class WorkstationApp:
 
     def start_separation_task(self) -> None:
         from sts01.models.downloader import are_models_downloaded
+        lang = self.settings.language
         if not are_models_downloaded():
-            return self.notify("Model weights missing! Click 'Download Models' in sidebar.", is_error=True)
+            return self.notify(t("msg_models_missing", lang=lang), is_error=True)
         cand = Path(self.current_audio_path or "")
         if not cand.is_file(): cand = Path.cwd() / (self.current_audio_path or "")
-        if not cand.is_file(): return self.notify(f"Audio file not found: {self.current_audio_path}", is_error=True)
+        if not cand.is_file(): return self.notify(t("msg_audio_not_found", lang=lang, path=self.current_audio_path), is_error=True)
         active_stems = [k for k, v in self.selected_stems.items() if v]
-        if not active_stems: return self.notify("Select at least one stem to separate.", is_error=True)
+        if not active_stems: return self.notify(t("msg_select_one_stem", lang=lang), is_error=True)
 
         region = self.get_selected_region()
         self.is_processing = True
+        self._cancel_requested = False
         if self.sidebar:
-            msg = f"Separating region ({region[0]:.1f}s - {region[1]:.1f}s)..." if region else "Starting separation pipeline..."
+            msg = t("msg_separating_region", lang=lang, start=region[0], end=region[1]) if region else t("msg_starting_pipeline", lang=lang)
             self.sidebar.set_separating_state(True, msg)
         threading.Thread(target=self._run_separation_worker, args=(cand, active_stems, region), daemon=True).start()
 
     def cancel_separation_task(self) -> None:
+        lang = self.settings.language
+        self._cancel_requested = True
         self.pipeline.cancel()
         if self.current_worker_proc and self.current_worker_proc.poll() is None:
             try: self.current_worker_proc.terminate()
             except Exception: pass
-        self.notify("Cancelling separation...")
-        if self.sidebar: self.sidebar.add_log("Cancel requested...")
+        self.notify(t("msg_cancelling", lang=lang))
+        if self.sidebar: self.sidebar.add_log(t("msg_cancel_requested", lang=lang))
 
     def _run_separation_worker(self, audio_path: Path, active_stems: list[str], region: tuple[float, float] | None = None) -> None:
         def _on_progress(frac: float, msg: str) -> None:
@@ -267,7 +276,7 @@ class WorkstationApp:
             if hasattr(self.pipeline.run, "assert_called"):
                 stems = self.pipeline.run(audio_input=audio_path, progress_cb=_on_progress, selected_stems=active_stems, feed_melband_instrumental=self.feed_melband_instrumental, start_sec=start_s, end_sec=end_s)
             else:
-                if self.sidebar: self.sidebar.add_log(f"Separating {len(active_stems)} stems via {self.settings.execution_provider}...")
+                if self.sidebar: self.sidebar.add_log(t("msg_separating_via", lang=self.settings.language, count=len(active_stems), provider=self.settings.execution_provider))
                 cfg_dict = {"audio_input": str(audio_path), "output_stems_file": tmp_npz, "provider": self.settings.execution_provider, "precision": self.settings.precision, "overlap": self.settings.overlap, "low_vram": self.settings.low_vram, "selected_stems": active_stems, "feed_melband_instrumental": self.feed_melband_instrumental, "start_sec": start_s, "end_sec": end_s}
                 Path(tmp_cfg).write_text(json.dumps(cfg_dict), encoding="utf-8")
                 self.current_worker_proc = subprocess.Popen([sys.executable, "-m", "sts01.core.worker", "--config", tmp_cfg], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, bufsize=1)
@@ -278,7 +287,7 @@ class WorkstationApp:
                 self.current_worker_proc.wait()
                 if self.current_worker_proc.returncode != 0:
                     err = self.current_worker_proc.stderr.read() if self.current_worker_proc.stderr else ""
-                    if self.current_worker_proc.returncode in (-15, 1, 15) and "Cancel" in (self.sidebar.status_label.value if self.sidebar else ""):
+                    if self._cancel_requested or (self.current_worker_proc.returncode in (-15, 1, 15) and "Cancel" in (self.sidebar.status_label.value if self.sidebar else "")):
                         raise InterruptedError("Separation cancelled by user.")
                     raise RuntimeError(err.strip() or f"Worker process failed with code {self.current_worker_proc.returncode}")
                 if not Path(tmp_npz).is_file(): raise RuntimeError("Worker finished without producing output.")
@@ -306,9 +315,9 @@ class WorkstationApp:
                     try: self.workstation_view.source_strip.mute_btn.update()
                     except Exception: pass
             if self.sidebar: self.sidebar.export_stems_btn.visible = True; self.sidebar._safe_update(self.sidebar.export_stems_btn)
-            self.sync_playback_tracks(); self.notify(f"Separation complete! ({len(stems)} stems ready)")
-        except InterruptedError: self.notify("Separation cancelled.")
-        except Exception as exc: self.notify(f"Separation error: {exc}", is_error=True)
+            self.sync_playback_tracks(); self.notify(t("msg_separation_complete", lang=self.settings.language, count=len(stems)))
+        except InterruptedError: self.notify(t("msg_separation_cancelled", lang=self.settings.language))
+        except Exception as exc: self.notify(t("msg_separation_error", lang=self.settings.language, err=exc), is_error=True)
         finally:
             self.is_processing = False; self.current_worker_proc = None
             for f in [tmp_cfg, tmp_npz]:
@@ -325,7 +334,7 @@ class WorkstationApp:
         out_d.mkdir(parents=True, exist_ok=True)
         dest = out_d / f"{track.name}.{self._ext()}"
         self.editor.export_audio(self.editor.render_track(track), dest, fmt=self.settings.output_format, include_whitespace=self.settings.export_include_whitespace)
-        self.notify(f"Exported {track.name} stem -> {dest.name if is_web else dest}")
+        self.notify(t("msg_exported_stem", lang=self.settings.language, name=track.name, dest=dest.name if is_web else dest))
         if is_web:
             self.playback._update_web_state(
                 "download",
@@ -334,13 +343,14 @@ class WorkstationApp:
             )
 
     def handle_mix_checked(self) -> None:
-        if not self.stem_tracks: return self.notify("No separated stems to mix.", is_error=True)
+        lang = self.settings.language
+        if not self.stem_tracks: return self.notify(t("msg_no_stems_mix", lang=lang), is_error=True)
         is_web = getattr(self.page, "web", False) or getattr(self.playback, "is_web_mode", False)
         out_d = Path("exports") if is_web else Path(self.settings.output_dir)
         out_d.mkdir(parents=True, exist_ok=True)
         out = out_d / f"master_mix.{self._ext()}"
         self.editor.export_audio(self.editor.mix_tracks(list(self.stem_tracks.values()), ceiling=self.settings.export_ceiling), out, fmt=self.settings.output_format, include_whitespace=self.settings.export_include_whitespace)
-        self.notify(f"Exported master mix -> {out.name if is_web else out}")
+        self.notify(t("msg_exported_mix", lang=lang, dest=out.name if is_web else out))
         if is_web:
             self.playback._update_web_state(
                 "download",
@@ -349,11 +359,12 @@ class WorkstationApp:
             )
 
     def handle_export_individual(self) -> None:
+        lang = self.settings.language
         tracks = [tr for tr in self.stem_tracks.values() if tr.include_in_mix]
-        if not tracks: return self.notify("No checked stems to export.", is_error=True)
+        if not tracks: return self.notify(t("msg_no_checked_stems", lang=lang), is_error=True)
         if self.sidebar:
             self.sidebar.progress_bar.visible = self.sidebar.log_box.visible = True
-            self.sidebar.progress_bar.value, self.sidebar.status_label.value = 0.0, f"Exporting {len(tracks)} stems..."
+            self.sidebar.progress_bar.value, self.sidebar.status_label.value = 0.0, t("msg_exporting_n_stems", lang=lang, count=len(tracks))
             self.sidebar._safe_update(self.sidebar)
 
         is_web = getattr(self.page, "web", False) or getattr(self.playback, "is_web_mode", False)
@@ -364,8 +375,8 @@ class WorkstationApp:
             exported_files: list[tuple[Path, str]] = []
             for i, tr in enumerate(tracks):
                 if self.sidebar:
-                    self.sidebar.progress_bar.value, self.sidebar.status_label.value = (i + 0.1) / len(tracks), f"Exporting {tr.name} ({i+1}/{len(tracks)})..."
-                    self.sidebar.add_log(f"Exporting {tr.name}.{self._ext()}...")
+                    self.sidebar.progress_bar.value, self.sidebar.status_label.value = (i + 0.1) / len(tracks), t("msg_exporting_stem_progress", lang=lang, name=tr.name, idx=i + 1, total=len(tracks))
+                    self.sidebar.add_log(t("msg_exporting_stem_file", lang=lang, name=tr.name, ext=self._ext()))
                     self.sidebar._safe_update(self.sidebar)
                 stem_file = out_d / f"{tr.name}.{self._ext()}"
                 self.editor.export_audio(self.editor.render_track(tr), stem_file, fmt=self.settings.output_format, include_whitespace=self.settings.export_include_whitespace)
@@ -379,9 +390,9 @@ class WorkstationApp:
                     for fpath, arcname in exported_files:
                         zipf.write(fpath, arcname=arcname)
                 if self.sidebar:
-                    self.sidebar.progress_bar.value, self.sidebar.status_label.value = 1.0, "Export complete!"
+                    self.sidebar.progress_bar.value, self.sidebar.status_label.value = 1.0, t("msg_export_complete", lang=lang)
                     self.sidebar._safe_update(self.sidebar)
-                self.notify(f"Packaged {len(tracks)} stems -> {zip_name}")
+                self.notify(t("msg_packaged_stems", lang=lang, count=len(tracks), zip_name=zip_name))
                 self.playback._update_web_state(
                     "download",
                     download_url=f"/api/download?file={urllib.parse.quote(str(zip_path.resolve()))}",
@@ -389,9 +400,9 @@ class WorkstationApp:
                 )
             else:
                 if self.sidebar:
-                    self.sidebar.progress_bar.value, self.sidebar.status_label.value = 1.0, "Export complete!"
+                    self.sidebar.progress_bar.value, self.sidebar.status_label.value = 1.0, t("msg_export_complete", lang=lang)
                     self.sidebar._safe_update(self.sidebar)
-                self.notify(f"Exported {len(tracks)} stems to {self.settings.output_dir}")
+                self.notify(t("msg_exported_n_stems", lang=lang, count=len(tracks), out_dir=self.settings.output_dir))
 
         threading.Thread(target=_worker, daemon=True).start()
 

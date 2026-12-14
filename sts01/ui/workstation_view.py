@@ -10,6 +10,7 @@ import flet.canvas as cv
 import numpy as np
 
 from sts01.audio.editor import StemTrack
+from sts01.i18n.manager import t
 from sts01.ui.theme import BORDER, CRIMSON, GOLD, MUTED, MUTED_DARK, NAVY, ROSE, SLATE, WHITE
 from sts01.ui.track_strip import TrackStrip
 
@@ -54,7 +55,7 @@ class WorkstationView(ft.Container):
             width=240, height=26, bgcolor=NAVY,
             border=ft.Border.all(1, BORDER), border_radius=4,
             padding=ft.Padding.symmetric(horizontal=8, vertical=4),
-            content=ft.Text("TRACKS", size=10, weight=ft.FontWeight.BOLD, color=GOLD),
+            content=ft.Text(t("header_tracks", lang=self.app.settings.language), size=10, weight=ft.FontWeight.BOLD, color=GOLD),
         )
 
         self.header_row = ft.Row(spacing=6, controls=[self.mixer_header_box, self.ruler_container])
@@ -90,10 +91,11 @@ class WorkstationView(ft.Container):
     _on_ruler_click = _on_ruler_scrub
 
     def _build_bottom_transport_deck(self) -> ft.Container:
-        zoom_out_btn = ft.IconButton(icon=ft.Icons.ZOOM_OUT, icon_size=16, icon_color=GOLD, tooltip="Zoom Out (Wheel Down / -)", width=28, height=26, on_click=lambda _: self.zoom_viewport(1.0 / 1.25, 0.5))
-        zoom_reset_btn = ft.OutlinedButton(content=self.zoom_indicator, height=26, style=ft.ButtonStyle(padding=ft.Padding.symmetric(horizontal=6)), tooltip="Reset Zoom", on_click=lambda _: self.reset_zoom())
-        zoom_in_btn = ft.IconButton(icon=ft.Icons.ZOOM_IN, icon_size=16, icon_color=GOLD, tooltip="Zoom In (Wheel Up / +)", width=28, height=26, on_click=lambda _: self.zoom_viewport(1.25, 0.5))
-        clear_btn = ft.OutlinedButton(content=ft.Row(spacing=4, controls=[ft.Icon(ft.Icons.DELETE_SWEEP_ROUNDED, size=14, color=CRIMSON), ft.Text("Clear", size=10, weight=ft.FontWeight.BOLD, color=WHITE)]), height=26, tooltip="Clear Workstation (Reset all tracks)", on_click=lambda _: self.app.clear_all_tracks())
+        lang = self.app.settings.language
+        zoom_out_btn = ft.IconButton(icon=ft.Icons.ZOOM_OUT, icon_size=16, icon_color=GOLD, tooltip=t("tooltip_zoom_out", lang=lang), width=28, height=26, on_click=lambda _: self.zoom_viewport(1.0 / 1.25, 0.5))
+        zoom_reset_btn = ft.OutlinedButton(content=self.zoom_indicator, height=26, style=ft.ButtonStyle(padding=ft.Padding.symmetric(horizontal=6)), tooltip=t("tooltip_reset_zoom", lang=lang), on_click=lambda _: self.reset_zoom())
+        zoom_in_btn = ft.IconButton(icon=ft.Icons.ZOOM_IN, icon_size=16, icon_color=GOLD, tooltip=t("tooltip_zoom_in", lang=lang), width=28, height=26, on_click=lambda _: self.zoom_viewport(1.25, 0.5))
+        clear_btn = ft.OutlinedButton(content=ft.Row(spacing=4, controls=[ft.Icon(ft.Icons.DELETE_SWEEP_ROUNDED, size=14, color=CRIMSON), ft.Text(t("btn_clear", lang=lang), size=10, weight=ft.FontWeight.BOLD, color=WHITE)]), height=26, tooltip=t("tooltip_clear_workstation", lang=lang), on_click=lambda _: self.app.clear_all_tracks())
         zoom_deck = ft.Row(spacing=2, alignment=ft.MainAxisAlignment.START, controls=[zoom_out_btn, zoom_reset_btn, zoom_in_btn, clear_btn])
 
         from sts01.ui.theme import ROSE
@@ -102,14 +104,14 @@ class WorkstationView(ft.Container):
         self.play_pause_btn = ft.IconButton(
             icon=ft.Icons.PLAY_ARROW_ROUNDED, icon_size=24, icon_color=WHITE, bgcolor=ROSE,
             width=44, height=36, alignment=ft.Alignment(0, 0), style=play_style,
-            tooltip="Play / Pause (Space)", on_click=lambda _: self.app.toggle_play_pause(),
+            tooltip=t("tooltip_play_pause", lang=lang), on_click=lambda _: self.app.toggle_play_pause(),
         )
-        self.rtz_btn = ft.IconButton(icon=ft.Icons.SKIP_PREVIOUS_ROUNDED, icon_size=18, icon_color=WHITE, bgcolor=BORDER, width=34, height=34, style=btn_style, tooltip="Return To Zero (Home)", on_click=lambda _: self.app.return_to_zero())
-        skip_back_btn = ft.IconButton(icon=ft.Icons.FAST_REWIND_ROUNDED, icon_size=18, icon_color=WHITE, bgcolor=BORDER, width=34, height=34, style=btn_style, tooltip="Skip -5s (Left Arrow / [)", on_click=lambda _: self.app.skip_seconds(-5.0))
-        skip_fwd_btn = ft.IconButton(icon=ft.Icons.FAST_FORWARD_ROUNDED, icon_size=18, icon_color=WHITE, bgcolor=BORDER, width=34, height=34, style=btn_style, tooltip="Skip +5s (Right Arrow / ])", on_click=lambda _: self.app.skip_seconds(5.0))
+        self.rtz_btn = ft.IconButton(icon=ft.Icons.SKIP_PREVIOUS_ROUNDED, icon_size=18, icon_color=WHITE, bgcolor=BORDER, width=34, height=34, style=btn_style, tooltip=t("tooltip_rtz", lang=lang), on_click=lambda _: self.app.return_to_zero())
+        skip_back_btn = ft.IconButton(icon=ft.Icons.FAST_REWIND_ROUNDED, icon_size=18, icon_color=WHITE, bgcolor=BORDER, width=34, height=34, style=btn_style, tooltip=t("tooltip_skip_back", lang=lang), on_click=lambda _: self.app.skip_seconds(-5.0))
+        skip_fwd_btn = ft.IconButton(icon=ft.Icons.FAST_FORWARD_ROUNDED, icon_size=18, icon_color=WHITE, bgcolor=BORDER, width=34, height=34, style=btn_style, tooltip=t("tooltip_skip_fwd", lang=lang), on_click=lambda _: self.app.skip_seconds(5.0))
 
-        self.master_vol_label = ft.Text("100%", size=9, font_family="monospace", color=MUTED, width=28, text_align=ft.TextAlign.RIGHT, tooltip="Double-click to reset (100%)")
-        self.master_pan_label = ft.Text("C", size=9, font_family="monospace", color=MUTED, width=28, text_align=ft.TextAlign.RIGHT, tooltip="Double-click to reset (Center)")
+        self.master_vol_label = ft.Text("100%", size=9, font_family="monospace", color=MUTED, width=28, text_align=ft.TextAlign.RIGHT, tooltip=t("tooltip_reset_vol_100", lang=lang))
+        self.master_pan_label = ft.Text("C", size=9, font_family="monospace", color=MUTED, width=28, text_align=ft.TextAlign.RIGHT, tooltip=t("tooltip_reset_pan", lang=lang))
         self.master_vol_slider = ft.Slider(min=0.0, max=1.0, divisions=20, value=1.0, width=160, height=18, active_color=GOLD, thumb_color=GOLD, on_change=self._on_master_vol_change)
         self.master_pan_slider = ft.Slider(min=-1.0, max=1.0, divisions=40, value=0.0, width=160, height=18, active_color=GOLD, thumb_color=GOLD, on_change=self._on_master_pan_change)
 
@@ -118,7 +120,7 @@ class WorkstationView(ft.Container):
         master_box = ft.Column(spacing=1, alignment=ft.MainAxisAlignment.CENTER, controls=[vol_row, pan_row])
 
         transport_array = ft.Row(spacing=4, alignment=ft.MainAxisAlignment.CENTER, controls=[self.rtz_btn, skip_back_btn, self.play_pause_btn, skip_fwd_btn])
-        self.loop_chk = ft.Checkbox(label="Loop", value=True, fill_color=GOLD, check_color=NAVY, label_style=ft.TextStyle(size=11, weight=ft.FontWeight.BOLD, color=WHITE), tooltip="Loop playback (Space)", on_change=lambda e: self.app.set_loop_enabled(bool(e.control.value)))
+        self.loop_chk = ft.Checkbox(label=t("label_loop", lang=lang), value=True, fill_color=GOLD, check_color=NAVY, label_style=ft.TextStyle(size=11, weight=ft.FontWeight.BOLD, color=WHITE), tooltip=t("tooltip_loop", lang=lang), on_change=lambda e: self.app.set_loop_enabled(bool(e.control.value)))
 
         center_deck = ft.Row(
             spacing=16, alignment=ft.MainAxisAlignment.CENTER,
@@ -177,8 +179,9 @@ class WorkstationView(ft.Container):
 
     def set_playing_state(self, is_playing: bool) -> None:
         if self.play_pause_btn:
+            lang = self.app.settings.language
             self.play_pause_btn.icon = ft.Icons.PAUSE_ROUNDED if is_playing else ft.Icons.PLAY_ARROW_ROUNDED
-            self.play_pause_btn.tooltip = "Pause (Space)" if is_playing else "Play (Space)"
+            self.play_pause_btn.tooltip = t("tooltip_pause", lang=lang) if is_playing else t("tooltip_play", lang=lang)
             try: self.play_pause_btn.update()
             except Exception: pass
 
@@ -310,14 +313,15 @@ class WorkstationView(ft.Container):
         except Exception: pass
 
     def _init_empty_state(self) -> None:
+        lang = self.app.settings.language
         self.tracks_column.controls = [
             ft.Container(
                 key="empty",
                 bgcolor=SLATE, border=ft.Border.all(1, BORDER), border_radius=4, padding=36, alignment=ft.Alignment(0, 0),
                 content=ft.Column(horizontal_alignment=ft.CrossAxisAlignment.CENTER, spacing=6, controls=[
                     ft.Icon(ft.Icons.AUDIO_FILE, size=36, color=MUTED_DARK),
-                    ft.Text("No audio file loaded", color=WHITE, size=13, weight=ft.FontWeight.BOLD),
-                    ft.Text("Click 'Browse Audio' or 'Link' in the left sidebar to load a song.", color=MUTED, size=11),
+                    ft.Text(t("empty_no_audio_title", lang=lang), color=WHITE, size=13, weight=ft.FontWeight.BOLD),
+                    ft.Text(t("empty_no_audio_hint", lang=lang), color=MUTED, size=11),
                 ]),
             )
         ]
@@ -374,7 +378,7 @@ class WorkstationView(ft.Container):
                         controls=[
                             ft.Icon(ft.Icons.CALL_SPLIT, size=18, color=ROSE),
                             ft.Text(
-                                "No separated stems yet",
+                                t("empty_no_stems", lang=self.app.settings.language),
                                 size=13,
                                 weight=ft.FontWeight.BOLD,
                                 color=WHITE,

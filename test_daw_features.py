@@ -20,6 +20,7 @@ import numpy as np
 
 from sts01.audio.editor import StemTrack
 from sts01.audio.playback import PlaybackController
+from sts01.config.settings import STS01Settings
 from sts01.ui.app import WorkstationApp
 from sts01.ui.waveform import WaveformCanvas
 from sts01.ui.workstation_view import WorkstationView
@@ -31,6 +32,7 @@ class TestDAWFeatures(unittest.TestCase):
         self.mock_page = MagicMock(spec=ft.Page)
         self.mock_page.services = []
         self.app = WorkstationApp(self.mock_page)
+        self.app.settings = STS01Settings(language="en")
         self.app.playback.close()
         self.app.playback._init_stream = MagicMock()
         self.app.audio_duration_sec = 120.0

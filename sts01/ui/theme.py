@@ -5,6 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 import flet as ft
 
+from sts01.i18n.manager import t
+
 # ------------------------------------------------------------------
 # Palette constants (Deep Studio Scheme with 5-Color Harmonic Anchors)
 # 7195CD (Slate Blue), F5F0E3 (Cream), AA1E22 (Ruby Crimson),
@@ -60,7 +62,7 @@ def create_flame_bar() -> ft.Container:
     )
 
 
-def create_logo_badge() -> ft.Container:
+def create_logo_badge(lang: str = "en") -> ft.Container:
     """NASA STS-1 Columbia Mission Badge container."""
     logo_path = Path("assets/logo.png")
     if not logo_path.is_file():
@@ -82,7 +84,7 @@ def create_logo_badge() -> ft.Container:
     return ft.Container(
         width=46, height=46,
         alignment=ft.Alignment(0, 0),
-        tooltip="NASA STS-1 Mission Badge",
+        tooltip=t("badge_tooltip", lang=lang),
         content=content,
     )
 
