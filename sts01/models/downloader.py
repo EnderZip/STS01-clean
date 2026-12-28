@@ -47,19 +47,24 @@ MODEL_REGISTRY: list[tuple[str, str, str]] = [
 ]
 
 
+def _is_valid_weight(path: Path) -> bool:
+    """Return True if weight file exists and is larger than a Git LFS pointer stub."""
+    return path.is_file() and path.stat().st_size > 1000
+
+
 def are_models_downloaded(weights_dir: Path | str = "weights") -> bool:
     """Return True if required MelBand and HTDemucs model files exist."""
     base = Path(weights_dir)
     mel_ok = (
-        (base / "melband_roformer" / "MelBandRoformer_fp16.onnx").is_file()
-        or (base / "melband_roformer" / "mel-roformer.fp16.onnx").is_file()
-        or (base / "melband_roformer" / "MelBandRoformer_fp32.onnx").is_file()
+        _is_valid_weight(base / "melband_roformer" / "MelBandRoformer_fp16.onnx")
+        or _is_valid_weight(base / "melband_roformer" / "mel-roformer.fp16.onnx")
+        or _is_valid_weight(base / "melband_roformer" / "MelBandRoformer_fp32.onnx")
     )
     ht_base = base / "htdemucs_ft"
     ht_stems = ("vocals", "drums", "bass", "other")
     ht_ok = all(
-        (ht_base / f"htdemucs_ft_{s}_fp16weights.onnx").is_file()
-        or (ht_base / f"htdemucs_ft_{s}.onnx").is_file()
+        _is_valid_weight(ht_base / f"htdemucs_ft_{s}_fp16weights.onnx")
+        or _is_valid_weight(ht_base / f"htdemucs_ft_{s}.onnx")
         for s in ht_stems
     )
     return mel_ok and ht_ok

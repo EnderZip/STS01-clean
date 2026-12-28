@@ -26,6 +26,29 @@ class RuntimeManager:
     """Manages isolated ONNX Runtime environments and session factories."""
 
     _active_backend: str | None = None
+    _dll_dir_handles: list[Any] = []
+    _registered_dll_dirs: set[str] = set()
+    _cuda_dlls_preloaded: bool = False
+
+    @classmethod
+    def _register_cuda_dll_dirs(cls) -> bool:
+        """Register isolated pip NVIDIA CUDA/cuDNN bin directories on Windows."""
+        nvidia_root = CUDA_BACKEND_DIR / "nvidia"
+        if not nvidia_root.is_dir():
+            return False
+        bin_dirs = [p for p in nvidia_root.glob("*/bin") if p.is_dir()]
+        if not bin_dirs:
+            return False
+        if os.name == "nt" and hasattr(os, "add_dll_directory"):
+            for bin_dir in bin_dirs:
+                key = str(bin_dir.resolve())
+                if key not in cls._registered_dll_dirs:
+                    try:
+                        cls._dll_dir_handles.append(os.add_dll_directory(key))
+                        cls._registered_dll_dirs.add(key)
+                    except OSError:
+                        pass
+        return True
 
     @classmethod
     def activate_backend(cls, provider: str) -> None:
@@ -54,13 +77,21 @@ class RuntimeManager:
     def get_ort_module(cls, provider: str = "CPU") -> Any:
         """Import or return onnxruntime module under active path configuration."""
         cls.activate_backend(provider)
+        has_local_nvidia = False
+        if "CUDA" in provider.upper():
+            has_local_nvidia = cls._register_cuda_dll_dirs()
         try:
             import onnxruntime as ort
-            return ort
         except ImportError as exc:
             print(f"[!] Warning: Could not import onnxruntime: {exc}. Retrying standard...")
             import onnxruntime as ort
-            return ort
+        if has_local_nvidia and not cls._cuda_dlls_preloaded and hasattr(ort, "preload_dlls"):
+            cls._cuda_dlls_preloaded = True
+            try:
+                ort.preload_dlls(cuda=True, cudnn=True)
+            except Exception as exc:
+                print(f"[!] Warning: preload_dlls failed: {exc}")
+        return ort
 
 
 def detect_available_providers() -> list[str]:

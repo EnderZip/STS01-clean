@@ -265,3 +265,15 @@ x86/
 *.wav
 *.mp3
 *.zip
+
+# STS-01 local runtime, hardware backends, and user data
+.ort_backends/
+.gemini/
+.impeccable/
+settings.json
+assets/previews/
+cache/
+export/
+exports/
+my_custom_exports/
+uploads/

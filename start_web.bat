@@ -4,7 +4,7 @@ cd /d "%~dp0"
 
 if not exist ".venv\Scripts\activate.bat" (
     echo [ERROR] Virtual environment not found at ".venv\Scripts\activate.bat".
-    echo Please create the virtual environment first.
+    echo Please run setup.bat first.
     pause
     exit /b 1
 )

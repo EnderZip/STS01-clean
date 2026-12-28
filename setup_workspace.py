@@ -42,7 +42,17 @@ HTDEMUCS_FILES = [
 MELBAND_FILES = [
     "MelBandRoformer_fp32.safetensors",
     "MelBandRoformer_fp16.safetensors",
+    "MelBandRoformer_fp32.onnx",
+    "MelBandRoformer_fp16.onnx",
 ]
+
+RUNTIME_DIRS = ["weights", "export", "exports", "uploads", "cache", "assets/previews"]
+
+
+def ensure_runtime_dirs() -> None:
+    """Create standard STS-01 runtime directories if missing."""
+    for folder_name in RUNTIME_DIRS:
+        (WORKSPACE_ROOT / folder_name).mkdir(parents=True, exist_ok=True)
 
 
 def find_standard_windows_python() -> Path:
@@ -165,8 +175,8 @@ def find_source_dir(candidate_names: Sequence[str]) -> Path | None:
     return None
 
 
-def relocate_weights(copy_mode: bool = False) -> None:
-    """Step 3: Scan and relocate HTDemucs and MelBandRoFormer weights into ./weights/."""
+def relocate_weights(copy_mode: bool = False, skip_models: bool = False) -> None:
+    """Step 3: Scan, organize, and optionally download missing ONNX model weights into ./weights/."""
     print("\n=== [3/5] Scanning and Organizing Model Checkpoints ===")
     HTDEMUCS_TARGET.mkdir(parents=True, exist_ok=True)
     MELBAND_TARGET.mkdir(parents=True, exist_ok=True)
@@ -187,16 +197,6 @@ def relocate_weights(copy_mode: bool = False) -> None:
     else:
         print(f"[i] Checking {HTDEMUCS_TARGET} for existing HTDemucs weights...")
 
-    missing_htdemucs = [
-        f for f in ["htdemucs_ft_drums.onnx", "htdemucs_ft_bass.onnx",
-                    "htdemucs_ft_other.onnx", "htdemucs_ft_vocals.onnx"]
-        if not (HTDEMUCS_TARGET / f).exists()
-    ]
-    if missing_htdemucs:
-        print(f"[!] Warning: Missing primary HTDemucs models: {missing_htdemucs}")
-    else:
-        print("[+] HTDemucs specialist models ready.")
-
     # 2. MelBandRoformer
     melband_src = find_source_dir([
         "MelBandRoFormer_comfy", "MelBandRoFormer", "melbandroformer", "melband"
@@ -215,21 +215,73 @@ def relocate_weights(copy_mode: bool = False) -> None:
     else:
         print(f"[i] Checking {MELBAND_TARGET} for existing Mel-Band weights...")
 
-    missing_melband = [
-        f for f in ["MelBandRoformer_fp32.safetensors"]
-        if not (MELBAND_TARGET / f).exists()
-    ]
-    if missing_melband:
-        print(f"[!] Warning: Missing primary Mel-Band weights: {missing_melband}")
-    else:
-        print("[+] Mel-Band RoFormer checkpoints ready.")
+    from sts01.models.downloader import are_models_downloaded, download_models
+
+    if are_models_downloaded(WEIGHTS_DIR):
+        print("[+] All required Mel-Band & HTDemucs ONNX weights are ready.")
+        return
+
+    if skip_models:
+        print("[i] Missing ONNX model weights (--skip-models specified).")
+        print("    Download them later from the app UI ('Download Models') or by re-running setup.bat.")
+        return
+
+    print("[*] Downloading missing ONNX model weights from HuggingFace...")
+    last_pct = {"val": -1}
+
+    def _progress(frac: float, msg: str) -> None:
+        pct = int(frac * 100)
+        if pct >= last_pct["val"] + 5 or msg.startswith(("Verified", "Installed", "Downloading")):
+            last_pct["val"] = pct
+            print(f"    [{pct:3d}%] {msg}")
+
+    try:
+        download_models(weights_dir=WEIGHTS_DIR, progress_cb=_progress)
+        print("[+] ONNX model weights downloaded successfully.")
+    except Exception as exc:
+        print(f"[!] Warning: Automatic model download failed: {exc}")
+        print("    You can retry later from the app UI ('Download Models') or by re-running setup.bat.")
 
 
-def install_isolated_backend(name: str, package_name: str, target_dir: Path, venv_python: Path) -> bool:
+CUDA_RUNTIME_PACKAGES = [
+    "nvidia-cuda-runtime-cu12",
+    "nvidia-cublas-cu12",
+    "nvidia-cufft-cu12",
+    "nvidia-cudnn-cu12",
+]
+
+
+def _has_cuda_runtime_dlls(target_dir: Path) -> bool:
+    """Return True if CUDA 12 and cuDNN 9 runtime DLLs are available locally or on PATH."""
+    local_cudnn = target_dir / "nvidia" / "cudnn" / "bin" / "cudnn64_9.dll"
+    local_cudart = target_dir / "nvidia" / "cuda_runtime" / "bin" / "cudart64_12.dll"
+    if local_cudnn.is_file() and local_cudart.is_file():
+        return True
+
+    cuda_path = os.environ.get("CUDA_PATH", "")
+    cuda_bin = Path(cuda_path) / "bin" if cuda_path else None
+    has_cudart = bool(shutil.which("cudart64_12.dll")) or bool(cuda_bin and (cuda_bin / "cudart64_12.dll").is_file())
+    has_cudnn = bool(shutil.which("cudnn64_9.dll")) or bool(cuda_bin and (cuda_bin / "cudnn64_9.dll").is_file())
+    return has_cudart and has_cudnn
+
+
+def install_isolated_backend(
+    name: str,
+    package_name: str,
+    target_dir: Path,
+    venv_python: Path,
+    marker_dll: str | None = None,
+    reinstall: bool = False,
+) -> bool:
     """Install an ONNX Runtime package into an isolated directory without deps."""
     target_dir.mkdir(parents=True, exist_ok=True)
     ort_pkg_dir = target_dir / "onnxruntime"
-    if ort_pkg_dir.exists():
+    marker_ok = (
+        (ort_pkg_dir / "capi" / marker_dll).is_file()
+        if (marker_dll and os.name == "nt")
+        else ort_pkg_dir.exists()
+    )
+    if not reinstall and marker_ok:
         print(f"[+] Isolated {name} backend already installed in: {target_dir}")
         return True
 
@@ -239,6 +291,7 @@ def install_isolated_backend(name: str, package_name: str, target_dir: Path, ven
         "-m",
         "pip",
         "install",
+        "--upgrade",
         "--no-deps",
         "--target",
         str(target_dir),
@@ -257,6 +310,7 @@ def install_isolated_backend(name: str, package_name: str, target_dir: Path, ven
             "-m",
             "pip",
             "install",
+            "--upgrade",
             "--no-deps",
             "--target",
             str(target_dir),
@@ -276,24 +330,106 @@ def install_isolated_backend(name: str, package_name: str, target_dir: Path, ven
             return False
 
 
-def setup_ort_backends(venv_python: Path, skip_pip: bool = False) -> None:
-    """Step 4: Set up isolated CUDA and DirectML directories to resolve namespace collisions."""
+def install_cuda_runtime_libs(
+    target_dir: Path,
+    venv_python: Path,
+    reinstall: bool = False,
+) -> bool:
+    """Install CUDA 12 / cuDNN 9 pip runtime DLLs into the isolated CUDA backend directory."""
+    if not reinstall and _has_cuda_runtime_dlls(target_dir):
+        print("[+] CUDA 12 / cuDNN 9 runtime DLLs already available.")
+        return True
+
+    target_dir.mkdir(parents=True, exist_ok=True)
+    print(f"[*] Installing CUDA 12 / cuDNN 9 runtime libraries -> {target_dir}...")
+    cmd = [
+        str(venv_python),
+        "-m",
+        "pip",
+        "install",
+        "--upgrade",
+        "--no-deps",
+        "--target",
+        str(target_dir),
+        *CUDA_RUNTIME_PACKAGES,
+    ]
+    try:
+        subprocess.run(cmd, check=True)
+        print("[+] CUDA 12 / cuDNN 9 runtime libraries installed successfully.")
+        return True
+    except subprocess.CalledProcessError as exc:
+        print(f"[!] Warning: Failed to install CUDA runtime libraries (exit {exc.returncode}).")
+        print("    Install CUDA Toolkit 12.x + cuDNN 9.x manually, or retry with setup_cuda.bat.")
+        return False
+
+
+def verify_ort_backend(name: str, expected_ep: str, venv_python: Path) -> bool:
+    """Verify an isolated ONNX Runtime backend exposes the expected ExecutionProvider."""
+    code = (
+        f"from sts01.core.runtime import RuntimeManager; "
+        f"RuntimeManager.activate_backend({name!r}); "
+        f"import onnxruntime as ort; "
+        f"eps = ort.get_available_providers(); "
+        f"raise SystemExit(0 if {expected_ep!r} in eps else 1)"
+    )
+    res = subprocess.run([str(venv_python), "-c", code], capture_output=True, text=True)
+    if res.returncode == 0:
+        print(f"[+] Verified {name} backend: {expected_ep} ready.")
+        return True
+    print(f"[!] Warning: {name} backend verification failed ({expected_ep} not available).")
+    return False
+
+
+def setup_ort_backends(
+    venv_python: Path,
+    backend: str = "all",
+    skip_pip: bool = False,
+    skip_cuda_libs: bool = False,
+    reinstall: bool = False,
+) -> None:
+    """Step 4: Set up and verify isolated CUDA and/or DirectML ONNX Runtime backends."""
     print("\n=== [4/5] Setting Up Isolated ONNX Runtime Backends ===")
     BACKENDS_DIR.mkdir(parents=True, exist_ok=True)
 
-    if skip_pip:
-        print("[i] Skipping isolated backend pip install (--skip-pip flag specified).")
+    if backend == "cpu":
+        print("[i] CPU-only backend selected; skipping GPU backend setup.")
         return
 
-    # CUDA Backend (onnxruntime-gpu)
-    install_isolated_backend("CUDA", "onnxruntime-gpu", CUDA_BACKEND_DIR, venv_python)
+    want_cuda = backend in ("all", "cuda")
+    want_dml = backend in ("all", "directml")
 
-    # DirectML Backend (onnxruntime-directml)
-    install_isolated_backend("DirectML", "onnxruntime-directml", DIRECTML_BACKEND_DIR, venv_python)
+    if skip_pip:
+        print("[i] Skipping isolated backend pip install (--skip-pip flag specified).")
+    else:
+        if want_cuda:
+            install_isolated_backend(
+                "CUDA",
+                "onnxruntime-gpu",
+                CUDA_BACKEND_DIR,
+                venv_python,
+                marker_dll="onnxruntime_providers_cuda.dll",
+                reinstall=reinstall,
+            )
+            if not skip_cuda_libs:
+                install_cuda_runtime_libs(CUDA_BACKEND_DIR, venv_python, reinstall=reinstall)
+        if want_dml:
+            install_isolated_backend(
+                "DirectML",
+                "onnxruntime-directml",
+                DIRECTML_BACKEND_DIR,
+                venv_python,
+                marker_dll="DirectML.dll",
+                reinstall=reinstall,
+            )
+
+    if want_cuda:
+        verify_ort_backend("CUDA", "CUDAExecutionProvider", venv_python)
+    if want_dml:
+        verify_ort_backend("DirectML", "DmlExecutionProvider", venv_python)
 
 
 def check_gpu_diagnostics() -> None:
-    """Step 5: Print detected hardware diagnostics for CUDA and DirectML."""
+    """Step 5: Print detected hardware diagnostics for CUDA, DirectML, and FFmpeg."""
     print("\n=== [5/5] Hardware Diagnostics & Launch Information ===")
     try:
         smi = subprocess.run(
@@ -305,10 +441,16 @@ def check_gpu_diagnostics() -> None:
     except (subprocess.CalledProcessError, FileNotFoundError):
         print("[i] No NVIDIA GPU detected via nvidia-smi (DirectML / CPU can be used).")
 
+    ffmpeg_path = shutil.which("ffmpeg")
+    if ffmpeg_path:
+        print(f"[+] FFmpeg Detected: {ffmpeg_path}")
+    else:
+        print("[!] Warning: FFmpeg not found on PATH (needed for MP3/OGG export and YouTube links).")
+        print("    Install with: winget install Gyan.FFmpeg")
+
     print("\n[+] Setup complete! To launch STS-01:")
-    print("    1. Activate environment:  .\\.venv\\Scripts\\activate")
-    print("    2. Launch Web Server:     python main.py --port 8080")
-    print("    3. Launch Desktop GUI:    python main.py --native")
+    print("    - Native Desktop GUI:  start_native.bat")
+    print("    - Web Server (8080):   start_web.bat   (http://127.0.0.1:8080)")
 
 
 def main() -> None:
@@ -317,15 +459,40 @@ def main() -> None:
         description="STS-01 All-In-One Workspace Setup & Hardware Isolation Script"
     )
     parser.add_argument(
+        "--backend",
+        choices=["all", "cuda", "directml", "cpu"],
+        default="all",
+        help="GPU acceleration backend(s) to set up (default: all)",
+    )
+    parser.add_argument(
         "--copy", action="store_true", help="Copy model files instead of moving them"
     )
     parser.add_argument(
         "--skip-pip", action="store_true", help="Skip pip package installations"
     )
     parser.add_argument(
+        "--skip-models", action="store_true", help="Skip automatic ONNX model download"
+    )
+    parser.add_argument(
+        "--skip-cuda-libs",
+        action="store_true",
+        help="Skip installing pip CUDA 12 / cuDNN 9 runtime libraries",
+    )
+    parser.add_argument(
+        "--reinstall-backends",
+        action="store_true",
+        help="Force reinstall isolated CUDA / DirectML backends",
+    )
+    parser.add_argument(
         "--recreate-venv", action="store_true", help="Force recreate standard .venv directory"
     )
+    parser.add_argument(
+        "--no-pause", action="store_true", help="Do not pause at exit (used by setup.bat)"
+    )
     args = parser.parse_args()
+
+    # Step 0: Ensure runtime directories exist
+    ensure_runtime_dirs()
 
     # Step 1: Standard Windows venv creation
     venv_python = ensure_virtualenv(recreate=args.recreate_venv)
@@ -333,11 +500,17 @@ def main() -> None:
     # Step 2: Install project dependencies
     install_dependencies(venv_python, skip_pip=args.skip_pip)
 
-    # Step 3: Relocate & organize model checkpoints
-    relocate_weights(copy_mode=args.copy)
+    # Step 3: Relocate & organize (or download) model checkpoints
+    relocate_weights(copy_mode=args.copy, skip_models=args.skip_models)
 
-    # Step 4: Install isolated ORT backends
-    setup_ort_backends(venv_python, skip_pip=args.skip_pip)
+    # Step 4: Install & verify isolated ORT backends
+    setup_ort_backends(
+        venv_python,
+        backend=args.backend,
+        skip_pip=args.skip_pip,
+        skip_cuda_libs=args.skip_cuda_libs,
+        reinstall=args.reinstall_backends,
+    )
 
     # Step 5: Hardware diagnostics
     check_gpu_diagnostics()

@@ -44,29 +44,9 @@ STEM_COLORS: dict[str, str] = {
 }
 
 
-def create_flame_bar() -> ft.Container:
-    """STS-01 Mission Accent Bar."""
-    return ft.Container(
-        height=3,
-        gradient=ft.LinearGradient(
-            begin=ft.Alignment(-1, 0),
-            end=ft.Alignment(1, 0),
-            colors=[GOLD, ROSE, CRIMSON],
-        ),
-        shadow=ft.BoxShadow(
-            spread_radius=1,
-            blur_radius=8,
-            color=ft.Colors.with_opacity(0.35, ROSE),
-            offset=ft.Offset(0, 2),
-        ),
-    )
-
-
 def create_logo_badge(lang: str = "en") -> ft.Container:
     """NASA STS-1 Columbia Mission Badge container."""
     logo_path = Path("assets/logo.png")
-    if not logo_path.is_file():
-        logo_path = Path(r"E:\.classpython\Sts-1-patch-logo-512.png")
 
     if logo_path.is_file():
         try:
@@ -86,28 +66,4 @@ def create_logo_badge(lang: str = "en") -> ft.Container:
         alignment=ft.Alignment(0, 0),
         tooltip=t("badge_tooltip", lang=lang),
         content=content,
-    )
-
-
-def create_telemetry_pill(text: str = "TELEMETRY ONLINE") -> ft.Container:
-    """Aerospace status pill with pulsing indicator."""
-    return ft.Container(
-        bgcolor=NAVY,
-        border=ft.Border.all(1, BORDER),
-        border_radius=12,
-        padding=ft.Padding.symmetric(horizontal=10, vertical=4),
-        content=ft.Row(
-            spacing=6,
-            alignment=ft.MainAxisAlignment.CENTER,
-            controls=[
-                ft.Container(
-                    width=8,
-                    height=8,
-                    border_radius=4,
-                    bgcolor=GOLD,
-                    shadow=ft.BoxShadow(blur_radius=6, color=GOLD),
-                ),
-                ft.Text(text, size=10, weight=ft.FontWeight.W_600, color=GOLD),
-            ],
-        ),
     )
