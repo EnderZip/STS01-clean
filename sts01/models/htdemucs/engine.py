@@ -37,14 +37,14 @@ class HTDemucsEngine:
         self.weights_dir = Path(weights_dir or self.settings.weights_dir) / "htdemucs_ft"
 
     def get_model_path(self, stem: str) -> Path:
-        """Resolve model path honoring FP16 vs FP32 precision preference."""
-        if self.settings.precision == "fp16":
-            fp16_name = f"htdemucs_ft_{stem}_fp16weights.onnx"
-            fp16_path = self.weights_dir / fp16_name
-            if fp16_path.is_file():
-                return fp16_path
-        standard_name = f"htdemucs_ft_{stem}.onnx"
-        return self.weights_dir / standard_name
+        """Resolve model path honoring FP16 vs FP32 precision with automatic fallback."""
+        fp16_path = self.weights_dir / f"htdemucs_ft_{stem}_fp16weights.onnx"
+        fp32_path = self.weights_dir / f"htdemucs_ft_{stem}.onnx"
+        candidates = [fp16_path, fp32_path] if self.settings.precision == "fp16" else [fp32_path, fp16_path]
+        for cand in candidates:
+            if cand.is_file() and cand.stat().st_size > 1000:
+                return cand
+        return candidates[0]
 
     def get_model_6s_path(self) -> Path | None:
         """Resolve path to HTDemucs 6s ONNX model."""

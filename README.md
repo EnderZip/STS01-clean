@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.png" alt="STS-01 Logo" width="128" />
+</p>
+
 # STS-01
 
 STS-01 (Separate The Stems - 01) là ứng dụng tách nhạc thành từng track riêng chạy trực tiếp trên máy Windows, không cần gửi file lên máy chủ bên ngoài.
@@ -24,33 +28,12 @@ STS-01 (Separate The Stems - 01) là ứng dụng tách nhạc thành từng tra
 
 ## 1. Clone repo
 
-### Cách 1: Clone nhanh (khuyên dùng)
-
-Bỏ qua bước kéo file model nặng qua Git LFS; ở bước cài đặt, `setup.bat` sẽ tự tải các file model ONNX trực tiếp từ HuggingFace.
-
 ```bat
-set GIT_LFS_SKIP_SMUDGE=1
 git clone https://github.com/EnderZip/STS01-clean.git
 cd STS01-clean
 ```
 
-Nếu dùng PowerShell:
-
-```powershell
-$env:GIT_LFS_SKIP_SMUDGE = "1"
-git clone https://github.com/EnderZip/STS01-clean.git
-cd STS01-clean
-```
-
-### Cách 2: Clone kèm sẵn model qua Git LFS
-
-Nếu máy đã cài [Git LFS](https://git-lfs.com/) và muốn kéo luôn bộ trọng số có sẵn trong repo:
-
-```bat
-git lfs install
-git clone https://github.com/EnderZip/STS01-clean.git
-cd STS01-clean
-```
+Các file trọng số model ONNX không nằm sẵn trong repo để giữ dung lượng nhẹ; bước `setup.bat` bên dưới sẽ tự tải đủ model từ HuggingFace vào thư mục `weights/`.
 
 ## 2. Cài đặt môi trường & GPU
 
@@ -117,3 +100,8 @@ python main.py --server --port 8080
 - **Không xuất được MP3/OGG hoặc lỗi khi dán link YouTube**: Máy chưa có `ffmpeg` trên `PATH`. Cài bằng `winget install Gyan.FFmpeg` rồi đóng và mở lại terminal/ứng dụng.
 - **`setup.bat` báo không tìm thấy Python 3.10+**: Cài Python 3.10+ từ python.org và tick chọn **Add Python to PATH**, sau đó mở lại terminal và chạy lại `setup.bat`.
 - **Thiếu model khi bấm tách stem**: Chạy lại `setup.bat` (không kèm `--skip-models`) để tải đủ file ONNX vào thư mục `weights/`.
+
+## Nguồn model & giấy phép
+
+- Mel-Band RoFormer: trọng số gốc từ Kimberley Jensen / ZFTurbo và bản chuyển ONNX từ `audiojs/mel-roformer` (giấy phép MIT).
+- HTDemucs (FT & 6s): mã nguồn từ Meta Research (`facebookresearch/demucs`) và bản chuyển ONNX từ `StemSplitio` (mã nguồn theo giấy phép MIT; trọng số huấn luyện sẵn dùng cho mục đích cá nhân và nghiên cứu).

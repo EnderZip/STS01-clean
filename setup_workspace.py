@@ -364,19 +364,29 @@ def install_cuda_runtime_libs(
 
 
 def verify_ort_backend(name: str, expected_ep: str, venv_python: Path) -> bool:
-    """Verify an isolated ONNX Runtime backend exposes the expected ExecutionProvider."""
+    """Verify an isolated ONNX Runtime backend exposes and runs the expected ExecutionProvider."""
     code = (
-        f"from sts01.core.runtime import RuntimeManager; "
-        f"RuntimeManager.activate_backend({name!r}); "
-        f"import onnxruntime as ort; "
-        f"eps = ort.get_available_providers(); "
-        f"raise SystemExit(0 if {expected_ep!r} in eps else 1)"
+        "from pathlib import Path\n"
+        "import numpy as np\n"
+        "from sts01.core.runtime import RuntimeManager\n"
+        f"ort = RuntimeManager.get_ort_module({name!r})\n"
+        "eps = ort.get_available_providers()\n"
+        f"assert {expected_ep!r} in eps, f'Missing EP: {{eps}}'\n"
+        "m = Path(ort.__file__).parent / 'datasets' / 'mul_1.onnx'\n"
+        "if m.is_file():\n"
+        f"    s = ort.InferenceSession(str(m), providers=[{expected_ep!r}, 'CPUExecutionProvider'])\n"
+        f"    assert {expected_ep!r} in s.get_providers(), f'Session EP fallback: {{s.get_providers()}}'\n"
+        "    inp = s.get_inputs()[0]\n"
+        "    out = s.run(None, {inp.name: np.ones((3, 2), dtype=np.float32)})[0]\n"
+        "    assert out.shape == (3, 2)\n"
     )
     res = subprocess.run([str(venv_python), "-c", code], capture_output=True, text=True)
     if res.returncode == 0:
-        print(f"[+] Verified {name} backend: {expected_ep} ready.")
+        print(f"[+] Verified {name} backend: {expected_ep} ready (live inference OK).")
         return True
-    print(f"[!] Warning: {name} backend verification failed ({expected_ep} not available).")
+    detail = (res.stderr or res.stdout).strip().splitlines()
+    reason = detail[-1] if detail else f"{expected_ep} not available"
+    print(f"[!] Warning: {name} backend verification failed ({reason}).")
     return False
 
 

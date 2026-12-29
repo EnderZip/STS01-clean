@@ -270,6 +270,48 @@ class TestTurn27ScriptsI18nAudio(unittest.TestCase):
             self.assertEqual([c.args[0] for c in mock_inst.call_args_list], ["CUDA"])
             mock_cuda_libs.assert_not_called()
 
+    def test_downloader_cancel_cleans_part_file_on_windows(self) -> None:
+        """Cancelling download_models closes the file handle before unlinking .part on Windows."""
+        import io
+        from sts01.models.downloader import download_models
+
+        class _FakeResp(io.BytesIO):
+            def info(self):
+                return {"Content-Length": str(65536 * 4)}
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                self.close()
+
+        checks = {"n": 0}
+
+        def _cancel() -> bool:
+            checks["n"] += 1
+            return checks["n"] >= 2
+
+        with tempfile.TemporaryDirectory() as td:
+            with patch("urllib.request.urlopen", return_value=_FakeResp(b"x" * (65536 * 4))):
+                with self.assertRaises(InterruptedError):
+                    download_models(weights_dir=td, is_cancelled=_cancel)
+            leftover_parts = list(Path(td).rglob("*.part"))
+            self.assertEqual(leftover_parts, [])
+
+    def test_htdemucs_get_model_path_falls_back_to_fp16(self) -> None:
+        """HTDemucsEngine.get_model_path falls back to fp16 weights when fp32 is missing."""
+        from sts01.models.htdemucs.engine import HTDemucsEngine
+
+        with tempfile.TemporaryDirectory() as td:
+            ft_dir = Path(td) / "htdemucs_ft"
+            ft_dir.mkdir(parents=True)
+            fp16_file = ft_dir / "htdemucs_ft_drums_fp16weights.onnx"
+            fp16_file.write_bytes(b"\x00" * 2048)
+
+            engine = HTDemucsEngine(weights_dir=td, settings=STS01Settings(precision="fp32"))
+            resolved = engine.get_model_path("drums")
+            self.assertEqual(resolved.name, "htdemucs_ft_drums_fp16weights.onnx")
+
 
 if __name__ == "__main__":
     unittest.main()

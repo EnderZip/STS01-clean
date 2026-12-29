@@ -99,32 +99,33 @@ def download_models(
             progress_cb(i / total_files, f"Downloading {fname}...")
 
         req = urllib.request.Request(url, headers={"User-Agent": "STS-01-DAW/1.0"})
-        with urllib.request.urlopen(req, timeout=30) as resp, open(part_dest, "wb") as f_out:
-            meta = resp.info()
-            file_size = int(meta.get("Content-Length", 0))
-            downloaded = 0
-            block_size = 65536
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp, open(part_dest, "wb") as f_out:
+                meta = resp.info()
+                file_size = int(meta.get("Content-Length", 0))
+                downloaded = 0
+                block_size = 65536
 
-            while True:
-                if is_cancelled and is_cancelled():
-                    part_dest.unlink(missing_ok=True)
-                    raise InterruptedError("Model download cancelled.")
-                buffer = resp.read(block_size)
-                if not buffer:
-                    break
-                f_out.write(buffer)
-                downloaded += len(buffer)
-                if file_size > 0 and progress_cb:
-                    sub_frac = downloaded / file_size
-                    file_mb = downloaded / (1024 * 1024)
-                    tot_mb = file_size / (1024 * 1024)
-                    overall_frac = (i + sub_frac) / total_files
-                    progress_cb(overall_frac, f"{fname} ({file_mb:.1f}/{tot_mb:.1f} MB)")
+                while True:
+                    if is_cancelled and is_cancelled():
+                        raise InterruptedError("Model download cancelled.")
+                    buffer = resp.read(block_size)
+                    if not buffer:
+                        break
+                    f_out.write(buffer)
+                    downloaded += len(buffer)
+                    if file_size > 0 and progress_cb:
+                        sub_frac = downloaded / file_size
+                        file_mb = downloaded / (1024 * 1024)
+                        tot_mb = file_size / (1024 * 1024)
+                        overall_frac = (i + sub_frac) / total_files
+                        progress_cb(overall_frac, f"{fname} ({file_mb:.1f}/{tot_mb:.1f} MB)")
+        except BaseException:
+            part_dest.unlink(missing_ok=True)
+            raise
 
         if part_dest.is_file():
-            if dest.is_file():
-                dest.unlink()
-            part_dest.rename(dest)
+            os.replace(part_dest, dest)
 
         if progress_cb:
             progress_cb((i + 1) / total_files, f"Installed {fname}")
